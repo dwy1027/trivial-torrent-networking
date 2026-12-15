@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.vs/
+Debug/
+Release/
+bin/ttorrent
+*.user
