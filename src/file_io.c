@@ -209,7 +209,7 @@ int create_torrent_from_metainfo_file (const char * const metainfo_file_name, st
 
 	torrent->block_map = malloc((size_t) (sizeof(uint_fast8_t) * torrent->block_count));
 
-	if (torrent->block_hashes == NULL) {
+	if (torrent->block_map == NULL) {
 		free(torrent->block_hashes);
 		return -1;
 	}
@@ -305,7 +305,9 @@ int create_torrent_from_metainfo_file (const char * const metainfo_file_name, st
 		assert(result != NULL);
 		assert(result->ai_addr->sa_family == AF_INET);
 
-		struct sockaddr_in const * const addr_in = (struct sockaddr_in *) result->ai_addr;
+		struct sockaddr_in addr_in_storage;
+		memcpy(&addr_in_storage, result->ai_addr, sizeof(addr_in_storage));
+		struct sockaddr_in const * const addr_in = &addr_in_storage;
 
 		uint32_t addr = ntohl(addr_in->sin_addr.s_addr);
 
@@ -392,7 +394,9 @@ uint64_t get_block_size(const struct torrent_t * const torrent, const uint64_t b
 
 	const uint64_t last_block_size = torrent->downloaded_file_size % MAX_BLOCK_SIZE;
 
-	return block_number + 1 == torrent->block_count ? last_block_size : MAX_BLOCK_SIZE;
+	if (block_number + 1 == torrent->block_count)
+		return last_block_size == 0 ? MAX_BLOCK_SIZE : last_block_size;
+	return MAX_BLOCK_SIZE;
 }
 
 int load_block (const struct torrent_t * const torrent, const uint64_t block_number, struct block_t * const block) {
