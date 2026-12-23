@@ -1,3 +1,7 @@
+# Original course assignment
+
+This file is the original assignment text. The `reference_binary` directory, `torrent_samples` fixtures, and GitLab CI described below are not included in this repository. Use the root `README.md` for the current build, run, and test instructions.
+
 # Trivial Torrent Project: Client and Server
 
 ## Trivial Torrent Client

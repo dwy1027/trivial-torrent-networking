@@ -1,7 +1,14 @@
-__pycache__/
-*.pyc
-.vs/
-Debug/
-Release/
+# Build outputs
 bin/ttorrent
-*.user
+*.o
+*.d
+*.a
+*.so
+
+# Editor and OS files
+*~
+*.swp
+*.swo
+.DS_Store
+.vscode/
+.idea/

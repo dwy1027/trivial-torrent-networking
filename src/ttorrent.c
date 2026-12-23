@@ -1,7 +1,6 @@
 
 // Trivial Torrent
 
-// TODO: some includes here
 #include "file_io.h"
 #include "logger.h"
 
@@ -20,8 +19,6 @@
 #ifdef ENABLE_FUZZING
 #include "sockets_harness.h"
 #endif
-
-// TODO: hey!? what is this?
 
 /**
  * This is the magic number (already stored in network byte order).
@@ -76,6 +73,10 @@ int handle_arguments(int argc, char** argv) {
 	}
 	
 	// At this point, we can ensure it has to be the client:
+	if (argv[1][0] == '-') {
+		log_printf(LOG_INFO, "Invalid argument: Expected a torrent file and received an option: %s", argv[1]);
+		return -1;
+	}
 	if (atoi(argv[1]) != 0) {
 		log_printf(LOG_INFO, "Invalid argument: Expected a torrent file and received a number: %s", argv[1]);
 		return -1;
@@ -95,14 +96,16 @@ void remove_extension(char* downloaded_name, const char* file_name) {
 	assert(file_name != NULL);
 	assert(downloaded_name != NULL);
 
-	for (int i = 0; i < (int) strlen((const char *) file_name); i++) {
-		if (file_name[i] != '.')
-			downloaded_name[i] = file_name[i];
-		else {
-			downloaded_name[i] = '\0';
-			break;
-		}
-	}
+	size_t len = strlen(file_name);
+	memcpy(downloaded_name, file_name, len + 1);
+
+	// Strip the last extension of the basename only, so directories such as
+	// "/tmp/tmp.XXXXXX/file.ttorrent" keep their path intact.
+	char* slash = strrchr(downloaded_name, '/');
+	char* base = slash != NULL ? slash + 1 : downloaded_name;
+	char* dot = strrchr(base, '.');
+	if (dot != NULL && dot != base)
+		*dot = '\0';
 }
 
 
@@ -158,7 +161,7 @@ void deserialize(uint32_t* magic_number, uint8_t* message_code, uint64_t* block_
 	// Deserializes block number:
 	*block_number = 0;
 	for (int i = 0; i < 8; i++) {
-		*block_number >>= 8;
+		*block_number <<= 8;
 		*block_number |= (uint64_t) buffer[i+5];
 	}
 }
@@ -175,11 +178,11 @@ int torrent_creation(struct torrent_t* torrent, const char* metainfo_file) {
 	assert(torrent != NULL);
 
 	// Removes the extension of the metainfo_file string:
-	char downloaded_name[strlen(metainfo_file)];
-	remove_extension((char *) &downloaded_name, metainfo_file);
+	char downloaded_name[strlen(metainfo_file) + 1];
+	remove_extension(downloaded_name, metainfo_file);
 
 	// Creates the torrent form the metainfo file:
-	if(create_torrent_from_metainfo_file(metainfo_file, torrent, (const char *) &downloaded_name) == -1) {
+	if(create_torrent_from_metainfo_file(metainfo_file, torrent, downloaded_name) == -1) {
 		perror("Torrent creation from metainfo file failed");
 		return -1;
 	}
@@ -397,9 +400,17 @@ int client_func(char* metainfo_file) {
 		}
 	}
 
+	uint64_t missing = check_blocks(&torrent);
+
 	// Desallocate torrent structure:
 	if (destroy_torrent(&torrent) == -1) {
 		perror("Destroying torrent failed");
+		return -1;
+	}
+
+	if (missing != 0) {
+		log_printf(LOG_INFO, "Download incomplete: %li block(s) still missing", missing);
+		log_printf(LOG_INFO, "Ending clientside...");
 		return -1;
 	}
 
@@ -631,13 +642,11 @@ int server_func(char* port, char* metainfo_file) {
 int main(int argc, char** argv) {
 
 	set_log_level(LOG_DEBUG);
-	log_printf(LOG_INFO, "Trivial Torrent (build %s %s) by %s", __DATE__, __TIME__, "WENYU DONG 1567418");
+	log_printf(LOG_INFO, "Trivial Torrent (build %s %s)", __DATE__, __TIME__);
 
 	// ==========================================================================
 	// Parse command line
 	// ==========================================================================
-
-	// TODO: some magical lines of code here that call other functions and do various stuff.
 
 	// Handle arguments:
 	int execution_mode = handle_arguments(argc, argv);
@@ -645,10 +654,11 @@ int main(int argc, char** argv) {
 		return 1;
 
 	// We can ensure arguments are OK:
+	int rc;
 	if (execution_mode == SERVER_MODE)
-		server_func(argv[2], argv[3]);
+		rc = server_func(argv[2], argv[3]);
 	else
-		client_func(argv[1]);
+		rc = client_func(argv[1]);
 
-	return 0;
+	return rc == 0 ? 0 : 1;
 }
